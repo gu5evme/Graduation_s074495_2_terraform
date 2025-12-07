@@ -1,0 +1,127 @@
+formatter: "markdown document"
+
+content: |-
+  # terraform
+
+  Репозиторий для развертывания инфраструктуры в облаке Yandex Cloud для приложения Yelb
+
+  Развертываемая инфраструктура:
+  - сеть с подсетями в 3х AZ
+  - Managed Service for PostgreSQL
+  - Managed Service for Kubernetes
+  - В кластер Kubernetes устанавливаются чарты:
+    - Ingress NGINX
+    - cert-manager
+    - Let's Encrypt certificate cluster issuer (самописный чарт, расположен в этом репозитории)
+
+  Имена ClusterIssuers:
+  - letsencrypt-staging
+  - letsencrypt-prod
+
+  При развертывании инфраструктуры используются существующая DNS зона и публичный IP адрес в ней. Они создаются заранее через terraform, код в репозитории **bootstrap**. Это сделано для того чтобы не ждать обновления DNS
+
+  > [!TIP]
+  > DNS зона должна быть заранее делегирована в Yandex Cloud
+
+  После применения конфигурации выводятся переменные, с помошью которых можно инициализировать переменные CI в репозитории **yelb**:
+  - **K8S_API_URL** - kube_external_v4_endpoint
+  - **K8S_CA_CERT** - kube_ca_certificate
+  - **YELB_DB_SERVER_ENDPOINT** - postgresql_host_fqdn
+
+  Для аутентификации в созданном кластере Kubernetes нужно выполнить команду из переменной **kube_external_cluster_cmd**. После ее выполнения сохранится kubeconfig и вы сможете работать с кластером
+
+  > [!TIP]
+  > У вас должна быть установлена утилита `yc` и инициализировано подключение к облаку. Без этого подключение к кластеру не будет работать
+
+  Для возможности развертывания приложения через CI в кластере Kubernetes нужно создать сервисную УЗ
+
+  ```bash
+  kubectl create serviceaccount ci-runner
+  kubectl create clusterrolebinding ci-runner-binding --clusterrole=cluster-admin --serviceaccount=default:ci-runner
+  kubectl apply -f - <<EOF
+  apiVersion: v1
+  kind: Secret
+  metadata:
+    name: ci-runner-token
+    annotations:
+      kubernetes.io/service-account.name: ci-runner
+  type: kubernetes.io/service-account-token
+  EOF
+  kubectl get secret ci-runner-token -o jsonpath='{.data.token}' | base64 --decode
+  ```
+
+  Полученный токен нужно сохранить в CI переменную **K8S_CI_TOKEN** типа "Masked and hidden" в репозитории **yelb**
+
+  Используются модули:
+
+  - [terraform-yc-kubernetes](https://github.com/terraform-yc-modules/terraform-yc-kubernetes)
+
+  ## Переменные для CI
+
+  Чтобы применять конфигурацию из этого репозитория через Gitlab CI, нужно инициализровать переменные
+
+  ### AWS_ACCESS_KEY_ID
+
+  Ключ для подключения к s3. Вы дожны были получить его когда применяли конфигурацию из репозитория **bootstrap**
+
+  Не забудте актуализировать реквизиты подключения и пути в `terraform/providers.tf`
+
+  ### AWS_SECRET_ACCESS_KEY
+
+  Секретный ключ для подключения к s3. Вы дожны были получить его когда применяли конфигурацию из репозитория **bootstrap**
+
+  Не забудте актуализировать реквизиты подключения и пути в `terraform/providers.tf`
+
+  ### YC_OAUTH_TOKEN
+
+  Процесс получения описан в документации [OAuth-токен](https://yandex.cloud/ru/docs/iam/concepts/authorization/oauth-token)
+
+  ### YC_SERVICE_ACCOINT_ID
+
+  ID сервисного аккаунта в облаке. Вы дожны были получить его когда применяли конфигурацию из репозитория **bootstrap**
+
+  ### YC_CLOUD_ID
+
+  ID вашего облака. Вы дожны были получить его когда применяли конфигурацию из репозитория **bootstrap**
+
+  ### YC_FOLDER_ID
+
+  ID каталога в вашем облаке. Вы дожны были получить его когда применяли конфигурацию из репозитория **bootstrap**
+
+  ### TF_VAR_postgres_user_pass
+
+  Пароль пользователя в Managed Service for PostgreSQL
+
+  ## Docker образ для Terraform CI
+
+  Для развертывания инфраструктуры в Yandex Cloud с помощью Terraform потребуется специальный образ. В нем должны быть:
+
+  - Terraform
+  - yc - CLI утилита для работы с облаком
+  - git - для скачивания Terraform модулей Yandex Cloud
+
+  Как собирать этот образ описано в репозитории **bootstrap**. Готовый образ находится там же в container registry
+
+  {{ .Inputs }}
+
+  {{ .Outputs }}
+
+  ## Полезные ссылки
+
+  Yandex cloud:
+
+  - [Начало работы с интерфейсом командной строки](https://yandex.cloud/ru/docs/cli/quickstart)
+  - [Начало работы с Terraform](https://yandex.cloud/ru/docs/terraform/quickstart)
+  - [Terraform Yandex Cloud modules](https://github.com/terraform-yc-modules)
+  - [Начало работы с Managed Service for Kubernetes](https://yandex.cloud/ru/docs/managed-kubernetes/quickstart)
+  - [Как начать работать с Managed Service for PostgreSQL](https://yandex.cloud/ru/docs/managed-postgresql/quickstart)
+
+output:
+  file: README.md
+  mode: replace
+
+settings:
+  required: true
+
+sort:
+  enabled: false

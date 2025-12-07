@@ -1,0 +1,5 @@
+apiVersion: v2
+name: nginx-le-cluster-issuers
+description: Simple chart for deploy Let's Encrypt prod and staging certificate issuers for ingress nginx
+type: application
+version: 0.1.0

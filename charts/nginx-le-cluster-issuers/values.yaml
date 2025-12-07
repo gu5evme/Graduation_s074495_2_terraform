@@ -1,0 +1,5 @@
+letsencrypt:
+  staging:
+    email: "admin@example.com"
+  prod:
+    email: "admin@example.com"

@@ -1,0 +1,79 @@
+spec:
+  inputs:
+    action:
+      description: "Terraform action"
+      type: string
+      default: apply
+      options:
+        - apply
+        - destroy
+---
+
+variables:
+  PLAN_FILE: plan-${CI_PIPELINE_ID}
+
+stages:
+  - lint
+  - plan
+  - apply
+
+.init_connection:
+  image: ${CI_REGISTRY}/healthy-nutrition-llc/bootstrap/terraform_yc:1.1
+  before_script:
+    - yc config set token ${YC_OAUTH_TOKEN}
+    - export YC_TOKEN=$(yc iam create-token --impersonate-service-account-id ${YC_SERVICE_ACCOINT_ID})
+    - cp .terraformrc ~/
+    - terraform init
+  tags:
+    - docker
+
+lint:
+  stage: lint
+  extends: .init_connection
+  script:
+    - terraform validate
+
+.plan:
+  stage: plan
+  extends: .init_connection
+  artifacts:
+    paths:
+      - ${PLAN_FILE}
+    when: on_success
+    expire_in: "1 hour"
+
+plan_apply:
+  extends: .plan
+  script:
+    - terraform plan -out ${PLAN_FILE}
+  rules:
+    - if: '"$[[ inputs.action ]]" == "apply"'
+
+plan_destroy:
+  extends: .plan
+  script:
+    - terraform plan -destroy -out ${PLAN_FILE}
+  rules:
+    - if: '"$[[ inputs.action ]]" == "destroy"'
+
+.apply:
+  stage: apply
+  extends: .init_connection
+  script:
+    - terraform apply -auto-approve ${PLAN_FILE}
+
+apply:
+  extends: .apply
+  dependencies:
+    - plan_apply
+  rules:
+    - if: '"$[[ inputs.action ]]" == "apply"'
+      when: manual
+
+destroy:
+  extends: .apply
+  dependencies:
+    - plan_destroy
+  rules:
+    - if: '"$[[ inputs.action ]]" == "destroy"'
+      when: manual
